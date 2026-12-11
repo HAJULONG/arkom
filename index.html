@@ -245,24 +245,26 @@
 
     .top-actions {
       display: flex;
-      gap: 6px;
+      gap: 5px;
       flex-wrap: wrap;
       justify-content: flex-end;
       pointer-events: auto;
-      flex-shrink: 0;
+      flex-shrink: 1;
+      max-width: min(56vw, 310px);
     }
 
     .icon-btn {
       background: var(--surface);
       border: 1px solid var(--border-cyan);
       color: var(--cyan);
-      width: 36px;
-      height: 36px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
-      font-size: 15px;
+      font-size: 14px;
       cursor: pointer;
       display: grid;
       place-items: center;
+      flex-shrink: 0;
       transition: transform 0.15s, border-color 0.2s, background 0.2s, box-shadow 0.2s;
     }
     .icon-btn:hover {
@@ -2159,14 +2161,18 @@
     }
     btnStopSpeak.onclick = stopSpeaking;
 
+    let geminiTtsCooldownUntil = 0;
+
     function scoreThaiVoice(v) {
       const n = v.name.toLowerCase();
       let score = 0;
       if (/th/i.test(v.lang)) score += 100;
-      if (n.includes('natural') || n.includes('online')) score += 50;
-      if (n.includes('niwat') || n.includes('premwadee')) score += 40;
-      if (n.includes('google')) score += 30;
-      if (n.includes('kanya') || n.includes('narisa')) score += 20;
+      if (n.includes('niwat') && (n.includes('natural') || n.includes('online'))) score += 90;
+      else if (n.includes('natural') || n.includes('online')) score += 70;
+      if (n.includes('premwadee')) score += 45;
+      if (n.includes('google')) score += 40;
+      if (n.includes('kanya') || n.includes('narisa')) score += 25;
+      if (n.includes('pattara')) score -= 60; // Avoid robotic legacy Windows voice if better exists
       return score;
     }
 
@@ -2349,7 +2355,7 @@
       subtitleEl.textContent = text;
       subtitleEl.scrollTop = 0;
 
-      if (settings.voiceMode === 'gemini' && settings.apiKey) {
+      if (settings.voiceMode === 'gemini' && settings.apiKey && Date.now() > geminiTtsCooldownUntil) {
         updateVoiceBadge('กำลังสร้างเสียง AI...', false);
         try {
           await speakWithGeminiTTS(text, settings.apiKey, poseWhileSpeaking);
@@ -2357,10 +2363,19 @@
         } catch (err) {
           if (err.name === 'AbortError') return;
           console.error('Gemini TTS error:', err);
-          updateVoiceBadge(`เครื่อง (${err.message.slice(0, 26)})`, true);
+          if (/quota|429|limit|exceeded/i.test(err.message)) {
+            geminiTtsCooldownUntil = Date.now() + 60000;
+            updateVoiceBadge('โควตา AI เต็ม (สลับเสียงเครื่อง)', true);
+          } else {
+            updateVoiceBadge(`เครื่อง (${err.message.slice(0, 24)})`, true);
+          }
         }
+      } else if (settings.voiceMode === 'gemini' && settings.apiKey) {
+        updateVoiceBadge('โควตา AI เต็ม (สลับเสียงเครื่อง)', true);
       } else {
-        updateVoiceBadge('เครื่อง', false);
+        const chosen = getSelectedBrowserVoice();
+        const isNat = chosen && /natural|online/i.test(chosen.name);
+        updateVoiceBadge(isNat ? 'Natural (ฟรี)' : 'เครื่อง', false);
       }
 
       playSfx('speak');
@@ -2619,8 +2634,52 @@
       return { pose, actions, text };
     }
 
+    let workingChatModel = storeGet('arkom_chat_model', '');
+
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: ctrl.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function detectBestFlashModel(apiKey) {
+      const res = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+        { method: 'GET' },
+        8000
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      }
+      const list = (data.models || [])
+        .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map((m) => String(m.name || '').replace(/^models\//, ''));
+      const preferred = [
+        'gemini-2.5-flash-lite',
+        'gemini-2.5-flash',
+        'gemini-3.8-flash-lite',
+        'gemini-3.8-flash'
+      ];
+      for (const p of preferred) {
+        if (list.includes(p)) return p;
+      }
+      const anyFlash = list.find((n) => /gemini.*flash/i.test(n) && !/tts|image|audio|exp/i.test(n));
+      return anyFlash || list[0] || 'gemini-2.5-flash-lite';
+    }
+
     async function callGeminiChat(userText, imageBase64 = null) {
-      const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+      const candidates = [
+        ...(workingChatModel ? [workingChatModel] : []),
+        'gemini-2.5-flash-lite',
+        'gemini-2.5-flash',
+        'gemini-3.8-flash'
+      ];
+      const models = [...new Set(candidates)];
       const userParts = [{ text: userText }];
       if (imageBase64) {
         userParts.push({ inlineData: { mimeType: 'image/jpeg', data: imageBase64 } });
@@ -2632,24 +2691,40 @@
 
       let lastErr = null;
       for (const model of models) {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.apiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
-              contents: contentsPayload
-            })
+        try {
+          const genCfg = { maxOutputTokens: 180, temperature: 0.85 };
+          if (/2\.5/.test(model)) genCfg.thinkingConfig = { thinkingBudget: 0 };
+
+          const res = await fetchWithTimeout(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
+                contents: contentsPayload,
+                generationConfig: genCfg
+              })
+            },
+            12000
+          );
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            lastErr = data?.error?.message || `HTTP ${res.status}`;
+            if (res.status === 400 || res.status === 401 || res.status === 403) break;
+            continue;
           }
-        );
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          lastErr = data?.error?.message || `HTTP ${res.status}`;
-          continue;
+          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (reply) {
+            if (workingChatModel !== model) {
+              workingChatModel = model;
+              storeSet('arkom_chat_model', model);
+            }
+            return reply;
+          }
+        } catch (err) {
+          lastErr = err.name === 'AbortError' ? 'หมดเวลาเชื่อมต่อ (Timeout)' : err.message;
         }
-        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (reply) return reply;
       }
       throw new Error(lastErr || 'ไม่ได้รับคำตอบจากสมองกล');
     }
@@ -3190,46 +3265,31 @@
       rimLight.intensity = 0.85 * b;
     };
 
-    // Test API Key Button
+    // Test API Key Button (Instant model list check + auto-detect best model)
     document.getElementById('btnCheckApi').onclick = async () => {
+      const btn = document.getElementById('btnCheckApi');
       const key = document.getElementById('apiKeyInput').value.trim();
       if (!key) {
         apiStatusMsg.className = 'api-status-msg err';
         apiStatusMsg.textContent = 'กรุณาวาง Gemini API Key ก่อนกดเช็กครับ';
         return;
       }
+      btn.disabled = true;
       apiStatusMsg.className = 'api-status-msg';
-      apiStatusMsg.textContent = 'กำลังทดสอบการเชื่อมต่อสมองกล...';
-      const testModels = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-      for (const m of testModels) {
-        try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ parts: [{ text: 'ตอบว่า OK' }] }] })
-            }
-          );
-          const data = await res.json().catch(() => ({}));
-          if (res.ok && data?.candidates?.[0]) {
-            apiStatusMsg.className = 'api-status-msg ok';
-            apiStatusMsg.textContent = `✅ เชื่อมต่อสำเร็จ! ใช้งานโมเดล ${m} ได้ปกติ`;
-            return;
-          }
-          if (res.status === 400 || res.status === 401 || res.status === 403) {
-            apiStatusMsg.className = 'api-status-msg err';
-            apiStatusMsg.textContent = `❌ Key ไม่ถูกต้องหรือถูกจำกัดสิทธิ์: ${data?.error?.message || res.status}`;
-            return;
-          }
-        } catch (err) {
-          apiStatusMsg.className = 'api-status-msg err';
-          apiStatusMsg.textContent = `❌ เชื่อมต่อเครือข่ายไม่ได้: ${err.message}`;
-          return;
-        }
+      apiStatusMsg.textContent = 'กำลังเช็ก Key (ไม่เกิน 8 วินาที)...';
+      try {
+        const bestModel = await detectBestFlashModel(key);
+        workingChatModel = bestModel;
+        storeSet('arkom_chat_model', bestModel);
+        apiStatusMsg.className = 'api-status-msg ok';
+        apiStatusMsg.textContent = `✅ Key ใช้งานได้ปกติ! เลือกโมเดล ${bestModel} ให้อัตโนมัติแล้ว`;
+      } catch (err) {
+        apiStatusMsg.className = 'api-status-msg err';
+        const msg = err.name === 'AbortError' ? 'หมดเวลาเชื่อมต่อ (เน็ตช้าหรือถูกบล็อก)' : err.message;
+        apiStatusMsg.textContent = `❌ เช็กไม่ผ่าน: ${msg}`;
+      } finally {
+        btn.disabled = false;
       }
-      apiStatusMsg.className = 'api-status-msg err';
-      apiStatusMsg.textContent = '❌ ไม่สามารถเชื่อมต่อโมเดลได้ กรุณาเช็กโควตาหรือ API Key';
     };
 
     document.querySelectorAll('.modal-tab').forEach((btn) => {
