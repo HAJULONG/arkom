@@ -1190,8 +1190,8 @@
           <select id="voiceSelect"></select>
           <label>ความเร็วเสียงพูด:</label>
           <div class="range-row">
-            <input type="range" id="rateRange" min="0.8" max="1.25" step="0.05" value="1.0" />
-            <span id="rateVal">1.00</span>
+            <input type="range" id="rateRange" min="0.6" max="1.25" step="0.05" value="0.85" />
+            <span id="rateVal">0.85</span>
           </div>
           <label>ระดับความทุ้ม-แหลม:</label>
           <div class="range-row">
@@ -1335,7 +1335,7 @@
       voiceMode: storeGet('arkom_voice_mode', 'gemini'),
       geminiVoice: storeGet('arkom_gemini_voice', 'Charon'),
       browserVoiceUri: storeGet('arkom_voice_uri', ''),
-      voiceRate: parseFloat(storeGet('arkom_voice_rate', '1.0')) || 1.0,
+      voiceRate: parseFloat(storeGet('arkom_voice_rate', '0.85')) || 0.85,
       voicePitch: parseFloat(storeGet('arkom_voice_pitch', '1.0')) || 1.0,
       wakeWord: storeGet('arkom_wake_word', 'อาคม') || 'อาคม',
       continuousTalk: storeGet('arkom_continuous_talk', 'true') !== 'false',
