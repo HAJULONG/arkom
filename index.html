@@ -2694,7 +2694,8 @@
 
     async function trySingleGeminiModel(model, contentsPayload, useThinkingZero = true) {
       const genCfg = { maxOutputTokens: 180, temperature: 0.85 };
-      if (useThinkingZero && /2\.5|flash/i.test(model)) {
+      const wantsThinkingZero = useThinkingZero && /^gemini-2\.5-flash$/i.test(model);
+      if (wantsThinkingZero) {
         genCfg.thinkingConfig = { thinkingBudget: 0 };
       }
 
@@ -2714,8 +2715,8 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const msg = data?.error?.message || `HTTP ${res.status}`;
-        // If this model doesn't support thinkingConfig, retry once without it
-        if (useThinkingZero && res.status === 400 && /thinking/i.test(msg)) {
+        // If thinkingConfig caused a 400 (even with generic "Request contains an invalid argument."), retry without it
+        if (wantsThinkingZero && res.status === 400) {
           return trySingleGeminiModel(model, contentsPayload, false);
         }
         const err = new Error(msg);
@@ -2733,9 +2734,10 @@
         userParts.push({ inlineData: { mimeType: 'image/jpeg', data: imageBase64 } });
       }
 
+      const safeHistory = chatHistory.filter((h) => h?.parts?.[0]?.text && String(h.parts[0].text).trim());
       const contentsPayload = imageBase64
         ? [{ role: 'user', parts: userParts }]
-        : [...chatHistory, { role: 'user', parts: userParts }];
+        : [...safeHistory, { role: 'user', parts: userParts }];
 
       const flashCandidates = [
         ...(workingChatModel && /flash/i.test(workingChatModel) ? [workingChatModel] : []),
@@ -2758,7 +2760,7 @@
           lastErr = err.name === 'AbortError'
             ? `โมเดล ${model} ตอบช้าเกิน 18 วินาที (Timeout)`
             : err.message;
-          if (err.status === 400 || err.status === 401 || err.status === 403) {
+          if (err.status === 401 || err.status === 403) {
             throw new Error(lastErr);
           }
         }
