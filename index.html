@@ -17,18 +17,18 @@
       --font-display: 'Charmonman', 'Charm', 'Angsana New', serif;
       --font-body: 'Charm', 'Mali', 'Angsana New', serif;
       --font-ui: 'Mali', 'Segoe UI', system-ui, sans-serif;
-      --bg-deep: #03080e;
-      --surface: rgba(5, 18, 29, 0.78);
-      --surface-solid: #071622;
-      --cyan: #00f3ff;
+      --bg-deep: #020a05;
+      --surface: rgba(3, 18, 10, 0.8);
+      --surface-solid: #04150c;
+      --cyan: #00ff88;
       --gold: #d4af37;
       --gold-light: #f5d77f;
       --cinnabar: #d93829;
       --purple: #b266ff;
-      --ink: #e8f7ff;
-      --muted: #8cb4c4;
-      --border-cyan: rgba(0, 243, 255, 0.34);
-      --border-gold: rgba(212, 175, 55, 0.55);
+      --ink: #e4fff0;
+      --muted: #7eb898;
+      --border-cyan: rgba(0, 255, 136, 0.34);
+      --border-gold: rgba(212, 175, 55, 0.58);
       --radius: 12px;
     }
 
@@ -40,13 +40,30 @@
 
     body {
       font-family: var(--font-body);
-      background: radial-gradient(circle at 50% 38%, #0a1f30 0%, #040b13 65%, #000000 100%);
+      background: radial-gradient(circle at 50% 40%, #051c0e 0%, #020b05 68%, #000000 100%);
       color: var(--ink);
       overflow: hidden;
       height: 100dvh;
       width: 100vw;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
+    }
+
+    #matrix-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.55;
+      transition: opacity 0.4s ease;
+    }
+    body.pyramid-mode #matrix-bg {
+      display: none;
+    }
+    body.sleep-mode #matrix-bg {
+      opacity: 0.22;
     }
 
     body.pyramid-mode {
@@ -865,6 +882,38 @@
       line-height: 1.45;
     }
 
+    .api-check-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .api-check-row input {
+      margin-bottom: 0 !important;
+      flex: 1;
+    }
+    .api-status-msg {
+      font-size: 12px;
+      margin: -4px 0 10px;
+      min-height: 16px;
+      color: var(--muted);
+    }
+    .api-status-msg.ok { color: #6ee7b7; }
+    .api-status-msg.err { color: #fca5a5; }
+
+    @media (max-width: 520px) and (orientation: portrait) {
+      .subtitle-text {
+        font-size: 16px;
+        padding: 7px 20px;
+        max-height: 14dvh;
+      }
+      .hud-box {
+        padding: 6px 10px;
+        max-width: 58vw;
+      }
+      .title { font-size: 18px; }
+    }
+
     .modal-btns {
       display: flex;
       justify-content: space-between;
@@ -973,6 +1022,7 @@
     </div>
   </div>
 
+  <canvas id="matrix-bg"></canvas>
   <div id="canvas-container"></div>
   <div class="scanlines"></div>
 
@@ -1100,7 +1150,11 @@
       <!-- Tab 1: AI & Voice -->
       <div class="tab-pane active" id="stab-ai">
         <label for="apiKeyInput">Gemini API Key (เก็บเฉพาะในเครื่องนี้):</label>
-        <input type="password" id="apiKeyInput" placeholder="AIzaSy..." />
+        <div class="api-check-row">
+          <input type="password" id="apiKeyInput" placeholder="AIzaSy..." />
+          <button type="button" class="btn-secondary" id="btnCheckApi" style="white-space:nowrap;">🧪 เช็ก Key</button>
+        </div>
+        <div class="api-status-msg" id="apiStatusMsg"></div>
         <p class="hint">ใช้ Key เดียวกันได้ทั้งแชท AI, เลือกท่าอัตโนมัติ, ตาวิเศษ (กล้อง) และเสียง AI ธรรมชาติ (Gemini TTS)</p>
 
         <label for="personaSelect">บุคลิกการคุยของอาคม:</label>
@@ -1151,9 +1205,14 @@
         <input type="text" id="wakeWordInput" placeholder="อาคม" />
         <p class="hint">เปิดปุ่ม 👂 มุมขวาบน เพื่อฟังตลอดเวลา แล้วเรียกชื่อนี้สั่งงานได้ทันทีโดยไม่ต้องแตะจอ</p>
 
+        <div class="toggle-row">
+          <span>🎙️ โหมดคุยต่อเนื่อง (รอฟังต่อ 8 วิ หลังพูดจบ)</span>
+          <input type="checkbox" id="chkContinuousTalk" />
+        </div>
+
         <label for="macroUrlInput">ลิงก์ MacroDroid Webhook (สำหรับคุมมือถือ Android):</label>
         <input type="url" id="macroUrlInput" placeholder="วางลิงก์ MacroDroid Webhook ของคุณที่นี่" />
-        <p class="hint">ระบบจะส่งพารามิเตอร์ <code>?cmd=flashlight_on</code>, <code>flashlight_off</code>, <code>volume_up</code>, <code>volume_down</code>, <code>camera</code>, <code>alarm</code> ไปยัง Webhook นี้</p>
+        <p class="hint">ส่งคำสั่ง <code>?cmd=flashlight_on</code>, <code>flashlight_off</code>, <code>volume_up</code>, <code>volume_down</code>, <code>close_app</code>, <code>home</code>, <code>camera</code>, <code>alarm</code> ไปยัง Webhook นี้</p>
 
         <div class="toggle-row">
           <span>กันจอดับขณะตั้งโต๊ะ (Wake Lock)</span>
@@ -1172,6 +1231,10 @@
       <!-- Tab 3: Visual & Old Phone Performance -->
       <div class="tab-pane" id="stab-visual">
         <div class="toggle-row">
+          <span>🟩 พื้นหลังฝนโค้ดเมทริกซ์ (Matrix Rain)</span>
+          <input type="checkbox" id="chkMatrixBg" />
+        </div>
+        <div class="toggle-row">
           <span>⚡ โหมดประหยัดเครื่อง (สำหรับมือถือเก่า)</span>
           <input type="checkbox" id="chkPerfMode" />
         </div>
@@ -1186,6 +1249,18 @@
         <div class="toggle-row">
           <span>🎐 เสียงบรรยากาศตั้งโต๊ะ (Ambient)</span>
           <input type="checkbox" id="chkAmbient" />
+        </div>
+
+        <label style="margin-top:6px;">ขนาดตัวละคร 3D:</label>
+        <div class="range-row">
+          <input type="range" id="scaleRange" min="0.75" max="1.35" step="0.05" value="1.0" />
+          <span id="scaleVal">1.00</span>
+        </div>
+
+        <label>ความสว่างฉาก & ตัวละคร:</label>
+        <div class="range-row">
+          <input type="range" id="brightRange" min="0.7" max="1.6" step="0.05" value="1.0" />
+          <span id="brightVal">1.00</span>
         </div>
 
         <label style="margin-top:8px;">โมเดล 3D & ฐานยันต์ไทยแท้:</label>
@@ -1261,15 +1336,63 @@
       voiceRate: parseFloat(storeGet('arkom_voice_rate', '1.0')) || 1.0,
       voicePitch: parseFloat(storeGet('arkom_voice_pitch', '1.0')) || 1.0,
       wakeWord: storeGet('arkom_wake_word', 'อาคม') || 'อาคม',
+      continuousTalk: storeGet('arkom_continuous_talk', 'true') !== 'false',
       macroUrl: storeGet('arkom_macro_url', ''),
       wakeLock: storeGet('arkom_wakelock', 'true') !== 'false',
       autoSleep: storeGet('arkom_autosleep', 'true') !== 'false',
       batteryAlert: storeGet('arkom_battery_alert', 'true') !== 'false',
+      matrixBg: storeGet('arkom_matrix_bg', 'true') !== 'false',
       perfMode: storeGet('arkom_perf_mode', 'false') === 'true',
       particles: storeGet('arkom_particles', 'true') !== 'false',
       sfx: storeGet('arkom_sfx', 'true') !== 'false',
-      ambient: storeGet('arkom_ambient', 'false') === 'true'
+      ambient: storeGet('arkom_ambient', 'false') === 'true',
+      modelScale: parseFloat(storeGet('arkom_model_scale', '1.0')) || 1.0,
+      sceneBright: parseFloat(storeGet('arkom_scene_bright', '1.0')) || 1.0
     };
+
+    // === MATRIX DIGITAL RAIN BACKGROUND (ฝนโค้ดเมทริกซ์ผสานอักขระไทย) ===
+    const matrixCanvas = document.getElementById('matrix-bg');
+    const matrixCtx = matrixCanvas.getContext('2d');
+    const MATRIX_CHARS = 'นะโมพุทธายะอิติปิโส๐๑๒๓๔๕๖๗๘๙01ARKOM░▒▓';
+    let matrixFontSize = 16;
+    let matrixDrops = [];
+    let lastMatrixTick = 0;
+
+    function resizeMatrixCanvas() {
+      matrixCanvas.width = window.innerWidth;
+      matrixCanvas.height = window.innerHeight;
+      matrixFontSize = window.innerWidth < 520 ? 14 : 17;
+      const cols = Math.ceil(matrixCanvas.width / matrixFontSize);
+      matrixDrops = new Array(cols).fill(0).map(() => Math.floor(Math.random() * -35));
+    }
+    resizeMatrixCanvas();
+
+    function drawMatrixFrame(nowMs) {
+      if (!settings.matrixBg || pyramidMode) return;
+      const interval = settings.perfMode ? 95 : 48;
+      if (nowMs - lastMatrixTick < interval) return;
+      lastMatrixTick = nowMs;
+
+      matrixCtx.fillStyle = 'rgba(2, 10, 5, 0.12)';
+      matrixCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+
+      matrixCtx.font = `600 ${matrixFontSize}px "Mali", monospace`;
+      for (let i = 0; i < matrixDrops.length; i++) {
+        const y = matrixDrops[i] * matrixFontSize;
+        if (y > 0) {
+          const ch = MATRIX_CHARS.charAt(Math.floor(Math.random() * MATRIX_CHARS.length));
+          // Glowing pale-green head + classic Matrix emerald trail
+          const isHead = Math.random() > 0.78;
+          matrixCtx.fillStyle = isHead ? '#b8ffd6' : (Math.random() > 0.14 ? '#00e676' : '#d4af37');
+          matrixCtx.fillText(ch, i * matrixFontSize, y);
+        }
+        if (y > matrixCanvas.height && Math.random() > 0.975) {
+          matrixDrops[i] = Math.floor(Math.random() * -15);
+        } else {
+          matrixDrops[i]++;
+        }
+      }
+    }
 
     const PERSONA_MAP = {
       sassy: {
@@ -1742,13 +1865,14 @@
     // === 3. LOAD 3D MODEL (arkom.glb + DRACOLoader) & 11 POSES ===
     const loader = new GLTFLoader();
     const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath('about:invalid#zPythonSafez');
+    dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
     loader.setDRACOLoader(dracoLoader);
 
     let mixer = null;
     let currentAction = null;
     let actionsMap = {};
     let currentModel = null;
+    let baseModelScale = 1;
     let modelBaseY = 0.02;
     let currentPoseName = 'idle';
     let isSpeaking = false;
@@ -1832,8 +1956,8 @@
 
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3());
-      const scale = 1.85 / (size.y || 1);
-      model.scale.setScalar(scale);
+      baseModelScale = 1.85 / (size.y || 1);
+      model.scale.setScalar(baseModelScale * settings.modelScale);
       model.updateMatrixWorld(true);
 
       const newBox = new THREE.Box3().setFromObject(model);
@@ -1998,6 +2122,8 @@
       hudVoiceEl.classList.toggle('err', isErr);
     }
 
+    let shouldFollowUpTalk = false;
+
     function setSpeakingState(active, pose = 'talking') {
       isSpeaking = active;
       btnStopSpeak.style.display = active ? 'grid' : 'none';
@@ -2005,6 +2131,10 @@
         pauseWakeRecognitionForSpeech();
         playPose(pose, false, true);
       } else {
+        if (shouldFollowUpTalk && settings.continuousTalk && wakeEnabled) {
+          awakeUntilMs = Date.now() + 8000;
+          shouldFollowUpTalk = false;
+        }
         resumeWakeRecognitionAfterSpeech();
         if (!isSleepMode) {
           playPose(batteryLevel <= 20 ? 'defeated' : 'idle', false, true);
@@ -2122,7 +2252,7 @@
 
       for (const model of ttsModels) {
         const res = await fetch(
-          `about:invalid#zPythonSafez`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -2409,21 +2539,27 @@
       const payload = parts.slice(1).join(':').trim();
 
       if (type === 'youtube' && payload) {
-        window.open(`about:invalid#zPythonSafez`, '_blank', 'noopener');
+        window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(payload)}`, '_blank', 'noopener');
       } else if (type === 'maps' && payload) {
-        window.open(`about:invalid#zPythonSafez`, '_blank', 'noopener');
+        window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(payload)}`, '_blank', 'noopener');
       } else if (type === 'call' && payload) {
         window.open(`tel:${payload.replace(/[^\d+]/g, '')}`, '_self');
       } else if (type === 'open' && payload) {
+        const key = payload.toLowerCase().trim();
         const map = {
-          line: 'about:invalid#zPythonSafez',
-          spotify: 'about:invalid#zPythonSafez',
-          youtube: 'about:invalid#zPythonSafez',
-          google: 'about:invalid#zPythonSafez',
-          maps: 'about:invalid#zPythonSafez'
+          youtube: 'https://www.youtube.com',
+          spotify: 'https://open.spotify.com',
+          instagram: 'https://www.instagram.com',
+          ig: 'https://www.instagram.com',
+          facebook: 'https://www.facebook.com',
+          fb: 'https://www.facebook.com',
+          shopee: 'https://shopee.co.th',
+          lazada: 'https://www.lazada.co.th',
+          maps: 'https://www.google.com/maps',
+          line: 'https://line.me/R/'
         };
-        const targetUrl = map[payload.toLowerCase()] || (payload.startsWith('http') ? payload : `about:invalid#zPythonSafez`);
-        window.open(targetUrl, '_blank', 'noopener');
+        const targetUrl = map[key];
+        if (targetUrl) window.open(targetUrl, '_blank', 'noopener');
       } else if (type === 'timer') {
         const sec = parseInt(parts[1], 10);
         const lbl = parts.slice(2).join(':').trim() || 'จับเวลา';
@@ -2442,8 +2578,8 @@
         ? `\nความจำเกี่ยวกับนายท่านที่บันทึกไว้:\n- ${memories.join('\n- ')}`
         : '';
       const macroNote = settings.macroUrl
-        ? 'เชื่อม MacroDroid แล้ว สามารถสั่ง macro:flashlight_on, macro:flashlight_off, macro:volume_up, macro:volume_down, macro:camera, macro:alarm ได้'
-        : 'ยังไม่ได้ตั้งค่าลิงก์ MacroDroid (ถ้าถูกสั่งเปิดไฟฉายหรือคุมเครื่อง ให้แนะนำไปใส่ลิงก์ในตั้งค่า -> มือถือ)';
+        ? 'เชื่อม MacroDroid แล้ว สามารถสั่ง macro:flashlight_on, macro:flashlight_off, macro:volume_up, macro:volume_down, macro:close_app, macro:home, macro:camera, macro:alarm ได้'
+        : 'ยังไม่ได้ตั้งค่าลิงก์ MacroDroid (ถ้าถูกสั่งเปิดไฟฉาย ปิดแอป หรือกลับหน้าหลัก ให้แนะนำไปใส่ลิงก์ในตั้งค่า -> มือถือ)';
 
       return `${personaInfo.prompt}
 
@@ -2451,12 +2587,12 @@
 1. ให้ขึ้นต้นคำตอบด้วยแท็กท่าทางเสมอ 1 แท็ก จากรายการนี้:
    [POSE:idle] [POSE:greeting] [POSE:talking] [POSE:thinking] [POSE:dance] [POSE:flex] [POSE:laugh] [POSE:shrug] [POSE:spell] [POSE:defeated] [POSE:sleep]
    เช่น ทักทายใช้ greeting, เปิดเพลง/ชมเชยใช้ dance, คุมเชิง/โชว์พาวใช้ flex, แซว/ตลกใช้ laugh, ไม่รู้/ปัดตกใช้ shrug, ร่ายอาคม/เปิดแอป/เปิดไฟใช้ spell, แบตน้อย/เหนื่อยใช้ defeated
-2. หากผู้ใช้สั่งให้เปิดแอป ฟังเพลง นำทาง ตั้งเวลา จดจำ หรือคุมมือถือ ให้ต่อท้ายแท็กท่าทางด้วยแท็กคำสั่ง:
+2. หากผู้ใช้สั่งให้เปิดแอป ฟังเพลง นำทาง ตั้งเวลา จดจำ ปิดแอป หรือคุมมือถือ ให้ต่อท้ายแท็กท่าทางด้วยแท็กคำสั่ง:
    - [ACTION:youtube:ชื่อเพลงหรือคลิป]
    - [ACTION:maps:สถานที่]
-   - [ACTION:open:line หรือ spotify หรือ google]
+   - [ACTION:open:youtube หรือ spotify หรือ instagram หรือ facebook หรือ shopee หรือ lazada หรือ line หรือ maps]
    - [ACTION:timer:จำนวนวินาที:ชื่อเตือน]
-   - [ACTION:macro:flashlight_on หรือ flashlight_off หรือ volume_up หรือ volume_down หรือ camera หรือ alarm]
+   - [ACTION:macro:flashlight_on หรือ flashlight_off หรือ volume_up หรือ volume_down หรือ close_app หรือ home หรือ camera หรือ alarm]
    - [ACTION:remember:ข้อความที่ให้จดจำ]
 3. หลังแท็กให้ตามด้วยข้อความคำพูดภาษาไทยล้วนๆ (ห้ามใส่สัญลักษณ์มาร์กดาวน์)
 สถานะ MacroDroid: ${macroNote}${memBlock}`;
@@ -2497,7 +2633,7 @@
       let lastErr = null;
       for (const model of models) {
         const res = await fetch(
-          `about:invalid#zPythonSafez`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.apiKey)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -2518,11 +2654,12 @@
       throw new Error(lastErr || 'ไม่ได้รับคำตอบจากสมองกล');
     }
 
-    async function handleCommand(userText) {
+    async function handleCommand(userText, fromVoice = false) {
       const text = userText.trim();
       if (!text) return;
       wakeFromSleep();
       stopSpeaking();
+      shouldFollowUpTalk = fromVoice && settings.continuousTalk;
 
       appendChatLog('user', text);
       subtitleEl.textContent = `นายท่าน: "${text}"`;
@@ -2598,6 +2735,37 @@
         } else if (/ปิดไฟฉาย/.test(text)) {
           await triggerMacroDroid('flashlight_off');
           reply = 'ดับไฟฉายให้เรียบร้อยแล้วขอรับนายท่าน';
+          pose = 'spell';
+        } else if (/ปิดแอป|กลับหน้าหลัก|กลับหน้าโฮม/.test(text)) {
+          const cmd = /กลับหน้า/.test(text) ? 'home' : 'close_app';
+          const ok = await triggerMacroDroid(cmd);
+          reply = ok
+            ? 'ส่งคำสั่งผ่าน MacroDroid ให้เรียบร้อยแล้วขอรับนายท่าน!'
+            : 'การสั่งปิดแอปหรือกลับหน้าหลักต้องตั้งค่าลิงก์ MacroDroid ในหน้าตั้งค่า -> มือถือ ก่อนนะขอรับนายท่าน';
+          pose = ok ? 'spell' : 'shrug';
+        } else if (/เปิด\s*(spotify|สปอติฟาย)/i.test(text)) {
+          executeSmartAction('open:spotify');
+          reply = 'เปิด Spotify ให้แล้วขอรับนายท่าน ฟังเพลงให้เพลินเลย!';
+          pose = 'dance';
+        } else if (/เปิด\s*(instagram|ไอจี|ig)/i.test(text)) {
+          executeSmartAction('open:instagram');
+          reply = 'เปิด Instagram ให้แล้วขอรับนายท่าน';
+          pose = 'spell';
+        } else if (/เปิด\s*(facebook|เฟซบุ๊ก|เฟส|fb)/i.test(text)) {
+          executeSmartAction('open:facebook');
+          reply = 'เปิด Facebook ให้เรียบร้อยแล้วขอรับนายท่าน';
+          pose = 'spell';
+        } else if (/เปิด\s*(shopee|ช้อปปี้)/i.test(text)) {
+          executeSmartAction('open:shopee');
+          reply = 'เปิด Shopee ให้แล้วขอรับ ระวังกระเป๋าตังค์เบาด้วยนะนายท่าน!';
+          pose = 'laugh';
+        } else if (/เปิด\s*(lazada|ลาซาด้า)/i.test(text)) {
+          executeSmartAction('open:lazada');
+          reply = 'เปิด Lazada ให้เรียบร้อยแล้วขอรับนายท่าน ช้อปให้สนุก!';
+          pose = 'spell';
+        } else if (/เปิด\s*(line|ไลน์)/i.test(text)) {
+          executeSmartAction('open:line');
+          reply = 'เปิด LINE ให้แล้วขอรับนายท่าน';
           pose = 'spell';
         } else if (/สวัสดี|หวัดดี|ทักทาย/.test(text)) {
           reply = getTimeGreeting();
@@ -2688,7 +2856,7 @@
 
           if (now < awakeUntilMs) {
             awakeUntilMs = 0;
-            handleCommand(transcript);
+            handleCommand(transcript, true);
             return;
           }
 
@@ -2698,7 +2866,7 @@
             const idx = lower.indexOf(wake);
             const afterWake = transcript.slice(idx + wake.length).trim();
             if (afterWake.length >= 2) {
-              handleCommand(afterWake);
+              handleCommand(afterWake, true);
             } else {
               awakeUntilMs = Date.now() + 10000;
               speak('ขอรับนายท่าน มีสิ่งใดให้ข้ารับใช้?', 'greeting');
@@ -2996,6 +3164,11 @@
     const pitchRange = document.getElementById('pitchRange');
     const rateVal = document.getElementById('rateVal');
     const pitchVal = document.getElementById('pitchVal');
+    const scaleRange = document.getElementById('scaleRange');
+    const scaleVal = document.getElementById('scaleVal');
+    const brightRange = document.getElementById('brightRange');
+    const brightVal = document.getElementById('brightVal');
+    const apiStatusMsg = document.getElementById('apiStatusMsg');
 
     function syncVoiceModeUI() {
       const isGem = voiceModeSelect.value === 'gemini';
@@ -3005,6 +3178,59 @@
     voiceModeSelect.onchange = syncVoiceModeUI;
     rateRange.oninput = () => { rateVal.textContent = Number(rateRange.value).toFixed(2); };
     pitchRange.oninput = () => { pitchVal.textContent = Number(pitchRange.value).toFixed(2); };
+    scaleRange.oninput = () => {
+      scaleVal.textContent = Number(scaleRange.value).toFixed(2);
+      if (currentModel) currentModel.scale.setScalar(baseModelScale * parseFloat(scaleRange.value));
+    };
+    brightRange.oninput = () => {
+      brightVal.textContent = Number(brightRange.value).toFixed(2);
+      const b = parseFloat(brightRange.value) || 1.0;
+      hemiLight.intensity = 1.55 * b;
+      softFront.intensity = 0.95 * b;
+      rimLight.intensity = 0.85 * b;
+    };
+
+    // Test API Key Button
+    document.getElementById('btnCheckApi').onclick = async () => {
+      const key = document.getElementById('apiKeyInput').value.trim();
+      if (!key) {
+        apiStatusMsg.className = 'api-status-msg err';
+        apiStatusMsg.textContent = 'กรุณาวาง Gemini API Key ก่อนกดเช็กครับ';
+        return;
+      }
+      apiStatusMsg.className = 'api-status-msg';
+      apiStatusMsg.textContent = 'กำลังทดสอบการเชื่อมต่อสมองกล...';
+      const testModels = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+      for (const m of testModels) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts: [{ text: 'ตอบว่า OK' }] }] })
+            }
+          );
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data?.candidates?.[0]) {
+            apiStatusMsg.className = 'api-status-msg ok';
+            apiStatusMsg.textContent = `✅ เชื่อมต่อสำเร็จ! ใช้งานโมเดล ${m} ได้ปกติ`;
+            return;
+          }
+          if (res.status === 400 || res.status === 401 || res.status === 403) {
+            apiStatusMsg.className = 'api-status-msg err';
+            apiStatusMsg.textContent = `❌ Key ไม่ถูกต้องหรือถูกจำกัดสิทธิ์: ${data?.error?.message || res.status}`;
+            return;
+          }
+        } catch (err) {
+          apiStatusMsg.className = 'api-status-msg err';
+          apiStatusMsg.textContent = `❌ เชื่อมต่อเครือข่ายไม่ได้: ${err.message}`;
+          return;
+        }
+      }
+      apiStatusMsg.className = 'api-status-msg err';
+      apiStatusMsg.textContent = '❌ ไม่สามารถเชื่อมต่อโมเดลได้ กรุณาเช็กโควตาหรือ API Key';
+    };
 
     document.querySelectorAll('.modal-tab').forEach((btn) => {
       btn.onclick = () => {
@@ -3018,6 +3244,12 @@
     function applyVisualSettings() {
       document.body.classList.toggle('perf-mode', settings.perfMode);
       renderer.setPixelRatio(settings.perfMode ? 1 : Math.min(window.devicePixelRatio, 2));
+      matrixCanvas.style.display = settings.matrixBg ? 'block' : 'none';
+      if (!settings.matrixBg) matrixCtx.clearRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+      if (currentModel) currentModel.scale.setScalar(baseModelScale * settings.modelScale);
+      hemiLight.intensity = 1.55 * settings.sceneBright;
+      softFront.intensity = 0.95 * settings.sceneBright;
+      rimLight.intensity = 0.85 * settings.sceneBright;
       document.getElementById('sidePersona').textContent = (PERSONA_MAP[settings.persona] || PERSONA_MAP.sassy).label;
       textInput.placeholder = `พิมพ์คำสั่ง หรือเรียก '${settings.wakeWord}'...`;
       buildParticles();
@@ -3030,6 +3262,7 @@
     document.getElementById('btnSettings').onclick = () => {
       playSfx('click');
       populateVoices();
+      apiStatusMsg.textContent = '';
       document.getElementById('apiKeyInput').value = settings.apiKey;
       document.getElementById('personaSelect').value = settings.persona;
       voiceModeSelect.value = settings.voiceMode;
@@ -3039,14 +3272,20 @@
       rateVal.textContent = Number(settings.voiceRate).toFixed(2);
       pitchVal.textContent = Number(settings.voicePitch).toFixed(2);
       document.getElementById('wakeWordInput').value = settings.wakeWord;
+      document.getElementById('chkContinuousTalk').checked = settings.continuousTalk;
       document.getElementById('macroUrlInput').value = settings.macroUrl;
       document.getElementById('chkWakeLock').checked = settings.wakeLock;
       document.getElementById('chkAutoSleep').checked = settings.autoSleep;
       document.getElementById('chkBatteryAlert').checked = settings.batteryAlert;
+      document.getElementById('chkMatrixBg').checked = settings.matrixBg;
       document.getElementById('chkPerfMode').checked = settings.perfMode;
       document.getElementById('chkParticles').checked = settings.particles;
       document.getElementById('chkSfx').checked = settings.sfx;
       document.getElementById('chkAmbient').checked = settings.ambient;
+      scaleRange.value = settings.modelScale;
+      scaleVal.textContent = Number(settings.modelScale).toFixed(2);
+      brightRange.value = settings.sceneBright;
+      brightVal.textContent = Number(settings.sceneBright).toFixed(2);
       syncVoiceModeUI();
       settingsModal.classList.add('open');
     };
@@ -3065,14 +3304,18 @@
       settings.voiceRate = parseFloat(rateRange.value) || 1.0;
       settings.voicePitch = parseFloat(pitchRange.value) || 1.0;
       settings.wakeWord = document.getElementById('wakeWordInput').value.trim() || 'อาคม';
+      settings.continuousTalk = document.getElementById('chkContinuousTalk').checked;
       settings.macroUrl = document.getElementById('macroUrlInput').value.trim();
       settings.wakeLock = document.getElementById('chkWakeLock').checked;
       settings.autoSleep = document.getElementById('chkAutoSleep').checked;
       settings.batteryAlert = document.getElementById('chkBatteryAlert').checked;
+      settings.matrixBg = document.getElementById('chkMatrixBg').checked;
       settings.perfMode = document.getElementById('chkPerfMode').checked;
       settings.particles = document.getElementById('chkParticles').checked;
       settings.sfx = document.getElementById('chkSfx').checked;
       settings.ambient = document.getElementById('chkAmbient').checked;
+      settings.modelScale = parseFloat(scaleRange.value) || 1.0;
+      settings.sceneBright = parseFloat(brightRange.value) || 1.0;
 
       storeSet('arkom_api_key', settings.apiKey);
       storeSet('arkom_persona', settings.persona);
@@ -3082,17 +3325,56 @@
       storeSet('arkom_voice_rate', settings.voiceRate);
       storeSet('arkom_voice_pitch', settings.voicePitch);
       storeSet('arkom_wake_word', settings.wakeWord);
+      storeSet('arkom_continuous_talk', settings.continuousTalk);
       storeSet('arkom_macro_url', settings.macroUrl);
       storeSet('arkom_wakelock', settings.wakeLock);
       storeSet('arkom_autosleep', settings.autoSleep);
       storeSet('arkom_battery_alert', settings.batteryAlert);
+      storeSet('arkom_matrix_bg', settings.matrixBg);
       storeSet('arkom_perf_mode', settings.perfMode);
       storeSet('arkom_particles', settings.particles);
       storeSet('arkom_sfx', settings.sfx);
       storeSet('arkom_ambient', settings.ambient);
+      storeSet('arkom_model_scale', settings.modelScale);
+      storeSet('arkom_scene_bright', settings.sceneBright);
 
       applyVisualSettings();
     }
+
+    // === TAP-TO-INTERACT ON 3D CHARACTER (แตะตัวละครเพื่อโต้ตอบ) ===
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let pointerDownPos = null;
+    const TAP_REACTIONS = [
+      { pose: 'flex', text: 'จิ้มข้าทำไมขอรับนายท่าน อยากดูกล้ามนักรบอยุธยาหรือไง!' },
+      { pose: 'laugh', text: 'ฮ่าๆ จั๊กจี้นะขอรับนายท่าน มีบัญชาอะไรก็สั่งมาได้เลย!' },
+      { pose: 'greeting', text: 'อาคมพร้อมรับบัญชาเสมอขอรับนายท่าน!' },
+      { pose: 'shrug', text: 'เอ๊ะ จิ้มเฉยๆ ไม่สั่งงาน ข้าก็เขินเป็นนะขอรับนายท่าน' },
+      { pose: 'dance', text: 'อารมณ์ดีขนาดนี้ ข้าโชว์ลีลาให้ดูสักหนึ่งเพลงเลยเป็นไง!' }
+    ];
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY, t: Date.now() };
+    });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!pointerDownPos || !currentModel || pyramidMode || isSleepMode || isSpeaking) return;
+      const dx = e.clientX - pointerDownPos.x;
+      const dy = e.clientY - pointerDownPos.y;
+      const dt = Date.now() - pointerDownPos.t;
+      pointerDownPos = null;
+      if (Math.hypot(dx, dy) > 10 || dt > 350) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObject(currentModel, true);
+      if (hits.length > 0) {
+        ensureAudioCtx();
+        const r = TAP_REACTIONS[Math.floor(Math.random() * TAP_REACTIONS.length)];
+        speak(r.text, r.pose);
+      }
+    });
 
     document.getElementById('btnTestVoice').onclick = () => {
       readAndSaveSettings();
@@ -3153,8 +3435,10 @@
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.1);
-      const now = performance.now() * 0.001;
+      const nowMs = performance.now();
+      const now = nowMs * 0.001;
 
+      drawMatrixFrame(nowMs);
       if (mixer) mixer.update(dt);
 
       // Procedural levitation when casting spell
@@ -3203,6 +3487,7 @@
     animate();
 
     window.addEventListener('resize', () => {
+      resizeMatrixCanvas();
       if (!pyramidMode) {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
