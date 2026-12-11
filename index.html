@@ -2167,19 +2167,25 @@
       const n = v.name.toLowerCase();
       let score = 0;
       if (/th/i.test(v.lang)) score += 100;
-      if (n.includes('niwat') && (n.includes('natural') || n.includes('online'))) score += 90;
-      else if (n.includes('natural') || n.includes('online')) score += 70;
-      if (n.includes('premwadee')) score += 45;
-      if (n.includes('google')) score += 40;
-      if (n.includes('kanya') || n.includes('narisa')) score += 25;
-      if (n.includes('pattara')) score -= 60; // Avoid robotic legacy Windows voice if better exists
+      // Strongly prefer male Thai Natural voice (Niwat in Edge)
+      if (n.includes('niwat')) score += 200;
+      if (n.includes('natural') || n.includes('online')) score += 60;
+      if (n.includes('google')) score += 25;
+      if (n.includes('premwadee')) score += 15;
+      if (n.includes('kanya') || n.includes('narisa')) score += 10;
+      if (n.includes('pattara')) score -= 60; // Legacy robotic voice last
       return score;
     }
 
-    function populateVoices() {
+    function getSortedThaiVoices() {
       const all = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
-      thaiVoices = all.filter((v) => /th/i.test(v.lang)).sort((a, b) => scoreThaiVoice(b) - scoreThaiVoice(a));
-      const pool = thaiVoices.length > 0 ? thaiVoices : all;
+      const th = all.filter((v) => /th/i.test(v.lang)).sort((a, b) => scoreThaiVoice(b) - scoreThaiVoice(a));
+      return th.length > 0 ? th : all;
+    }
+
+    function populateVoices() {
+      const pool = getSortedThaiVoices();
+      thaiVoices = pool;
       voiceSelect.innerHTML = '';
       pool.forEach((v, idx) => {
         const opt = document.createElement('option');
@@ -2198,9 +2204,13 @@
     }
 
     function getSelectedBrowserVoice() {
-      const uri = settings.browserVoiceUri || voiceSelect.value;
-      const all = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
-      return all.find((v) => v.voiceURI === uri) || thaiVoices[0] || null;
+      const pool = getSortedThaiVoices();
+      thaiVoices = pool;
+      if (settings.browserVoiceUri) {
+        const found = pool.find((v) => v.voiceURI === settings.browserVoiceUri);
+        if (found) return found;
+      }
+      return pool[0] || null;
     }
 
     // FIXED: Proper rateMatch[1] & proper RIFF WAV header byte check
@@ -2646,7 +2656,9 @@
       }
     }
 
-    async function detectBestFlashModel(apiKey) {
+    let discoveredModels = [];
+
+    async function fetchAvailableModels(apiKey) {
       const res = await fetchWithTimeout(
         `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
         { method: 'GET' },
@@ -2656,30 +2668,60 @@
       if (!res.ok) {
         throw new Error(data?.error?.message || `HTTP ${res.status}`);
       }
-      const list = (data.models || [])
+      return (data.models || [])
         .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
-        .map((m) => String(m.name || '').replace(/^models\//, ''));
+        .map((m) => String(m.name || '').replace(/^models\//, ''))
+        .filter((n) => /gemini/i.test(n) && !/tts|image|audio|embedding|aqa|robotics|computer-use/i.test(n));
+    }
+
+    async function detectBestFlashModel(apiKey) {
+      const list = await fetchAvailableModels(apiKey);
+      discoveredModels = list;
       const preferred = [
         'gemini-2.5-flash-lite',
         'gemini-2.5-flash',
+        'gemini-flash-latest',
+        'gemini-flash-lite-latest',
         'gemini-3.8-flash-lite',
         'gemini-3.8-flash'
       ];
       for (const p of preferred) {
         if (list.includes(p)) return p;
       }
-      const anyFlash = list.find((n) => /gemini.*flash/i.test(n) && !/tts|image|audio|exp/i.test(n));
+      const anyFlash = list.find((n) => /flash/i.test(n));
       return anyFlash || list[0] || 'gemini-2.5-flash-lite';
     }
 
+    async function trySingleGeminiModel(model, contentsPayload) {
+      const genCfg = { maxOutputTokens: 180, temperature: 0.85 };
+      if (/2\.5/.test(model)) genCfg.thinkingConfig = { thinkingBudget: 0 };
+
+      const res = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
+            contents: contentsPayload,
+            generationConfig: genCfg
+          })
+        },
+        12000
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.error?.message || `HTTP ${res.status}`;
+        const err = new Error(msg);
+        err.status = res.status;
+        throw err;
+      }
+      const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!reply) throw new Error('ไม่ได้รับข้อความตอบกลับ');
+      return reply;
+    }
+
     async function callGeminiChat(userText, imageBase64 = null) {
-      const candidates = [
-        ...(workingChatModel ? [workingChatModel] : []),
-        'gemini-2.5-flash-lite',
-        'gemini-2.5-flash',
-        'gemini-3.8-flash'
-      ];
-      const models = [...new Set(candidates)];
       const userParts = [{ text: userText }];
       if (imageBase64) {
         userParts.push({ inlineData: { mimeType: 'image/jpeg', data: imageBase64 } });
@@ -2689,42 +2731,56 @@
         ? [{ role: 'user', parts: userParts }]
         : [...chatHistory, { role: 'user', parts: userParts }];
 
+      const baseCandidates = [
+        ...(workingChatModel ? [workingChatModel] : []),
+        'gemini-2.5-flash-lite',
+        'gemini-2.5-flash',
+        'gemini-flash-lite-latest',
+        'gemini-flash-latest',
+        'gemini-3.8-flash',
+        ...discoveredModels
+      ];
+      let models = [...new Set(baseCandidates)];
       let lastErr = null;
-      for (const model of models) {
-        try {
-          const genCfg = { maxOutputTokens: 180, temperature: 0.85 };
-          if (/2\.5/.test(model)) genCfg.thinkingConfig = { thinkingBudget: 0 };
+      let sawHighDemand = false;
 
-          const res = await fetchWithTimeout(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.apiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
-                contents: contentsPayload,
-                generationConfig: genCfg
-              })
-            },
-            12000
-          );
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            lastErr = data?.error?.message || `HTTP ${res.status}`;
-            if (res.status === 400 || res.status === 401 || res.status === 403) break;
-            continue;
-          }
-          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (reply) {
+      for (let pass = 0; pass < 2; pass++) {
+        for (const model of models) {
+          try {
+            const reply = await trySingleGeminiModel(model, contentsPayload);
             if (workingChatModel !== model) {
               workingChatModel = model;
               storeSet('arkom_chat_model', model);
             }
             return reply;
+          } catch (err) {
+            lastErr = err.name === 'AbortError' ? 'หมดเวลาเชื่อมต่อ (Timeout)' : err.message;
+            if (err.status === 400 || err.status === 401 || err.status === 403) {
+              throw new Error(lastErr);
+            }
+            if (err.status === 503 || /high demand|overloaded|unavailable/i.test(lastErr)) {
+              sawHighDemand = true;
+            }
           }
-        } catch (err) {
-          lastErr = err.name === 'AbortError' ? 'หมดเวลาเชื่อมต่อ (Timeout)' : err.message;
         }
+        // On pass 0 failure, auto-discover any other available Gemini models on this key & retry once
+        if (pass === 0) {
+          try {
+            const extra = await fetchAvailableModels(settings.apiKey);
+            discoveredModels = extra;
+            const unseen = extra.filter((m) => !models.includes(m));
+            if (unseen.length > 0) {
+              models = unseen;
+              continue;
+            }
+          } catch {}
+          if (sawHighDemand) {
+            await new Promise((r) => setTimeout(r, 1200));
+            models = models.slice(0, 2);
+            continue;
+          }
+        }
+        break;
       }
       throw new Error(lastErr || 'ไม่ได้รับคำตอบจากสมองกล');
     }
